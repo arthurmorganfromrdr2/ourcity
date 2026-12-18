@@ -1,0 +1,9 @@
+/* Private browser persistence: synchronous legacy mirror + a larger IndexedDB store. */
+const cityPersistence=(()=>{
+ const key='ourcity-v1';let openPromise=null,queue=Promise.resolve();
+ function database(){if(openPromise)return openPromise;openPromise=new Promise((resolve,reject)=>{if(!('indexedDB' in window)){reject(Error('IndexedDB unavailable'));return}let req,settled=false;let timeout=setTimeout(()=>{settled=true;reject(Error('IndexedDB timed out'))},2000);try{req=indexedDB.open('ourcity-local-v1',1)}catch(e){clearTimeout(timeout);reject(e);return}req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('state'))req.result.createObjectStore('state')};req.onsuccess=()=>{clearTimeout(timeout);if(settled){req.result.close();return}resolve(req.result)};req.onerror=req.onblocked=()=>{clearTimeout(timeout);settled=true;reject(req.error||Error('IndexedDB blocked'))}});return openPromise}
+ function readLegacy(){try{return JSON.parse(localStorage.getItem(key)||'null')}catch{return null}}
+ async function read(){let local=readLegacy(),disk=null;try{let db=await database();let json=await new Promise((resolve,reject)=>{let tx=db.transaction('state','readonly'),req=tx.objectStore('state').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});if(json)disk=JSON.parse(json)}catch{}if(disk&&(!local||Number(disk._updatedAt||0)>Number(local._updatedAt||0)))return disk;return local}
+ function write(json){let local=false;try{localStorage.setItem(key,json);local=localStorage.getItem(key)===json}catch{}let job=queue.catch(()=>{}).then(async()=>{try{let db=await database();await new Promise((resolve,reject)=>{let tx=db.transaction('state','readwrite');tx.objectStore('state').put(json,key);tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error||Error('Transaction failed'))});return true}catch{return false}});queue=job;return {local,disk:job}}
+ return {readLegacy,read,write}
+})();

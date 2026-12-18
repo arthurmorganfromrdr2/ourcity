@@ -1,0 +1,14 @@
+# Local/private user data
+ourcity-backup*.json
+*backup*.json
+*.env
+.env*
+*.local
+private/
+backups/
+# Development artifacts
+node_modules/
+__pycache__/
+.DS_Store
+Thumbs.db
+*.zip
